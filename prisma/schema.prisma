@@ -1,0 +1,168 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String?
+  role         UserRole @default(ADMIN)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  stock       Int      @default(0)
+  active      Boolean  @default(true)
+  imageUrl    String?  @map("image_url")
+  category    String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  
+  orderItems OrderItem[]
+  cartItems  CartItem[]
+
+  @@map("products")
+  @@index([active])
+  @@index([category])
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  customerEmail   String      @map("customer_email")
+  customerName    String?     @map("customer_name")
+  customerPhone   String?     @map("customer_phone")
+  total           Decimal     @db.Decimal(10, 2)  
+  status          OrderStatus @default(PENDING)
+  shippingAddress String?     @map("shipping_address")
+  notes           String?
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  
+  items    OrderItem[]
+  payment  Payment?
+  
+  // Campo para rastrear se veio de um carrinho
+  cartId   String?   @map("cart_id")
+  
+  @@map("orders")
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String   @id @default(uuid())
+  orderId      String   @map("order_id")
+  productId    String   @map("product_id")
+  quantity     Int
+  priceAtTime  Decimal  @db.Decimal(10, 2) 
+  createdAt    DateTime @default(now()) @map("created_at")
+  
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+  
+  @@map("order_items")
+  @@unique([orderId, productId])
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Payment {
+  id           String         @id @default(uuid())
+  orderId      String         @unique @map("order_id")
+  provider     PaymentProvider @default(MERCADO_PAGO)
+  status       PaymentStatus
+  externalId   String?        @unique @map("external_id")
+  method       PaymentMethod?
+  rawResponse  Json?          @map("raw_response")
+  processedAt  DateTime?      @map("processed_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  @@map("payments")
+  @@index([orderId])
+  @@index([externalId])
+  @@index([status])
+}
+
+model Cart {
+  id        String    @id @default(uuid())
+  sessionId String    @map("session_id")
+  expiresAt DateTime  @map("expires_at")  // Carrinho expira automaticamente
+  createdAt DateTime  @default(now()) @map("created_at")
+  
+  items CartItem[]
+  
+  @@map("carts")
+  @@index([sessionId])
+  @@index([expiresAt])
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  cartId    String   @map("cart_id")
+  productId String   @map("product_id")
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+  
+  @@map("cart_items")
+  @@unique([cartId, productId])
+  @@index([cartId])
+}
+
+enum UserRole {
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  MERCADO_PAGO
+  STRIPE
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  DEBIT_CARD
+}
